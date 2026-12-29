@@ -1,5 +1,5 @@
 """Krok 2 (faza nauki): dla każdej sekcji model pisze pytania użytkowników, krótką odpowiedź
-i pojęcia → data/notes.jsonl. Można przerwać i wznowić; przy zmianie instrukcji uczy się
+i pojęcia → notes.jsonl. Można przerwać i wznowić; przy zmianie tekstów uczy się
 tylko zmienionych sekcji."""
 import json
 import os
@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import ollama
 
-from .config import KEEP_ALIVE, LEARN_MODEL, NOTES_FILE, NUM_CTX, SECTIONS_FILE, read_jsonl, write_jsonl
+from .config import KEEP_ALIVE, LEARN_MODEL, NUM_CTX, Base, base_parser, read_jsonl, write_jsonl
 
 MIN_WORDS = 25  # krótszych sekcji (np. sam odnośnik) nie ma czego uczyć
 WORKERS = int(os.environ.get("RB_LEARN_WORKERS", "3"))  # równoległe zapytania do Ollamy
@@ -23,8 +23,7 @@ SCHEMA = {
     "required": ["pytania", "odpowiedz", "pojecia"],
 }
 
-PROMPT = """Poniżej jest fragment instrukcji ReleaseBoss — aplikacji dla Jira Cloud do planowania wydań,
-śledzenia wdrożeń i prowadzenia wydania przez etapy z akceptacjami.
+PROMPT = """Poniżej jest fragment {subject}.
 
 Rozdział: {path}
 Dla kogo: {role}
@@ -39,12 +38,13 @@ Przygotuj notatkę, która pomoże odpowiadać użytkownikom na pytania o ten fr
   musi być odpowiedź w tym fragmencie.
 - "odpowiedz": najważniejsze informacje z fragmentu w 2–5 zdaniach, własnymi słowami. Nazwy przycisków,
   pól i komunikatów podawaj dokładnie tak, jak w tekście.
-- "pojecia": do 6 pojęć ReleaseBoss, których dotyczy fragment.
+- "pojecia": do 6 pojęć {name}, których dotyczy fragment.
 Pisz po polsku. Korzystaj tylko z informacji z fragmentu."""
 
 
-def learn_section(client: ollama.Client, section: dict) -> dict:
+def learn_section(client: ollama.Client, base: Base, section: dict) -> dict:
     prompt = PROMPT.format(
+        subject=base.learn_subject, name=base.name,
         path=section["path"], role=", ".join(section["role"]) or "wszyscy", text=section["text"]
     )
     for attempt in range(2):
@@ -64,8 +64,9 @@ def learn_section(client: ollama.Client, section: dict) -> dict:
 
 
 def main() -> None:
-    sections = read_jsonl(SECTIONS_FILE)
-    done = {n["hash"] for n in read_jsonl(NOTES_FILE)}
+    base = Base(base_parser("Faza nauki").parse_args().baza)
+    sections = read_jsonl(base.sections_file)
+    done = {n["hash"] for n in read_jsonl(base.notes_file)}
     todo = [s for s in sections if s["hash"] not in done and s["words"] >= MIN_WORDS]
     print(f"Sekcji: {len(sections)}, nauczonych: {len(done)}, do nauki: {len(todo)}")
 
@@ -73,8 +74,8 @@ def main() -> None:
     start = time.time()
     pool = ThreadPoolExecutor(WORKERS)
     try:
-        with NOTES_FILE.open("a", encoding="utf-8") as f:
-            futures = {pool.submit(learn_section, client, s): s for s in todo}
+        with base.notes_file.open("a", encoding="utf-8") as f:
+            futures = {pool.submit(learn_section, client, base, s): s for s in todo}
             for i, future in enumerate(as_completed(futures), 1):
                 section = futures[future]
                 try:
@@ -94,7 +95,7 @@ def main() -> None:
 
     # Notatki sekcji, których już nie ma w instrukcji, usuwamy
     current = {s["hash"] for s in sections}
-    write_jsonl(NOTES_FILE, [n for n in read_jsonl(NOTES_FILE) if n["hash"] in current])
+    write_jsonl(base.notes_file, [n for n in read_jsonl(base.notes_file) if n["hash"] in current])
 
 
 if __name__ == "__main__":

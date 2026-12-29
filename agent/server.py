@@ -1,260 +1,165 @@
-"""Serwer rozmowy z avatarem: przeglądarka ↔ WebSocket ↔ Whisper → agent → Piper.
+"""Usługa agenta wiedzy: pytanie → odpowiedź strumieniem. Nie wie nic o głosie ani avatarach.
 
-    uv run python -m agent.server        # http://127.0.0.1:8765
+    uv run python -m agent.server        # http://127.0.0.1:8770, opis API: /docs
 
-Odpowiedź jest syntezowana zdanie po zdaniu w trakcie generowania, więc avatar zaczyna mówić,
-zanim model skończy pisać.
+POST /ask odpowiada wierszami JSON (NDJSON): {"type": "delta", "text"}…, na końcu {"type": "done", "sources", "timing"}
+albo {"type": "error", "message"}. Zerwanie połączenia przerywa generowanie.
 """
 import asyncio
-import base64
 import json
 import logging
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import numpy as np
+import ollama
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
-from .chat import ROLES, Agent
-from .config import ROOT
-from .speech import TagFilter, Voices, for_speech, split_mood, split_sentences, transcribe
+from .chat import Agent
+from .config import DEFAULT_BASE, Base, base_ids
+from .search import Knowledge
 
 log = logging.getLogger("rb-agent")
 
-# Wygląd avatarów jest w web/avatar.js; tu głos, osobowość i powitanie
-AVATARS = {
-    "erbi": {
-        "voice": "mc_speech",
-        "speed": 0.94,  # spokojniej — przyjaźniej w odbiorze
-        "persona": "Masz na imię Erbi. Jesteś robotem, asystentem ReleaseBoss, i mówisz o sobie w rodzaju męskim. "
-                   "Jesteś rzeczowy i życzliwy.",
-        "greeting": "[radośnie] Cześć, jestem Erbi, robot ReleaseBoss. W czym mogę pomóc przy wydaniach?",
-    },
-    "erka": {
-        "voice": "gosia",
-        "speed": 0.92,
-        "pitch": 1.04,
-        "style": {"noise_scale": 0.8, "noise_w_scale": 1.0},  # żywsza melodia i rytm płaskiego głosu
-        "persona": "Masz na imię Erka. Jesteś robotem, asystentką ReleaseBoss, i mówisz o sobie w rodzaju żeńskim. "
-                   "Jesteś rzeczowa i życzliwa.",
-        "greeting": "[radośnie] Cześć, tu Erka, asystentka ReleaseBoss. Pytaj o wydania, wdrożenia albo ustawienia.",
-    },
-    "ola": {
-        "voice": "gosia",
-        "style": {"noise_scale": 0.8, "noise_w_scale": 1.0},
-        "persona": "Masz na imię Ola i mówisz o sobie w rodzaju żeńskim.",
-        "greeting": "[radośnie] Cześć, jestem Ola, asystentka ReleaseBoss. O co chcesz zapytać?",
-    },
-    "marek": {
-        "voice": "mc_speech",
-        "pitch": 0.88,  # niżej i spokojniej — dojrzały głos (ten sam głos bazowy co Kuba, który jest młodszy)
-        "speed": 0.95,
-        "persona": "Masz na imię Marek i mówisz o sobie w rodzaju męskim.",
-        "greeting": "[radośnie] Dzień dobry, tu Marek, asystent ReleaseBoss. W czym mogę pomóc?",
-    },
-    "kuba": {
-        "voice": "mc_speech",
-        "persona": "Masz na imię Kuba i mówisz o sobie w rodzaju męskim.",
-        "greeting": "[radośnie] Hej, jestem Kuba. Pytaj śmiało o wydania, wdrożenia albo ustawienia ReleaseBoss.",
-    },
-}
+MAX_CONVERSATIONS = 100  # najdawniej używane rozmowy są zapominane
 
-voices = Voices()
-stt = ThreadPoolExecutor(1)  # MLX: rozpoznawanie zawsze w tym samym wątku, jedno naraz
+
+class Setup(BaseModel):
+    base: str = DEFAULT_BASE
+    role: str | None = None
+    style: str = Field("", description="Dodatkowe wskazówki dla modelu, np. osobowość albo ton wypowiedzi")
+
+
+class Question(Setup):
+    question: str = Field(min_length=1)
+    conversation: str | None = Field(None, description="Id rozmowy; bez niego pytanie nie ma historii")
+
+
+_lock = threading.Lock()
+_knowledge: dict[str, tuple[int, Knowledge]] = {}
+_conversations: OrderedDict[tuple[str, str], Agent] = OrderedDict()
+
+
+def get_knowledge(base: Base) -> Knowledge:
+    """Wczytana baza; po ponownym zbudowaniu indeksu wczytuje się od nowa, bez restartu usługi."""
+    if not base.index_meta_file.exists():
+        raise HTTPException(409, f"Baza „{base.id}” nie jest jeszcze nauczona (brak indeksu)")
+    version = base.index_meta_file.stat().st_mtime_ns
+    with _lock:
+        if base.id not in _knowledge or _knowledge[base.id][0] != version:
+            _knowledge[base.id] = (version, Knowledge(ollama.Client(), base))
+        return _knowledge[base.id][1]
+
+
+def get_agent(setup: Setup, conversation: str | None = None) -> Agent:
+    if setup.base not in base_ids():
+        raise HTTPException(404, f"Nie ma bazy wiedzy „{setup.base}”")
+    base = Base(setup.base)
+    role = setup.role or None
+    if role and role not in base.roles:
+        raise HTTPException(422, f"Baza „{base.id}” nie ma roli „{role}”")
+    knowledge = get_knowledge(base)
+    if not conversation:
+        return Agent(base, knowledge, role, setup.style)
+    key = (base.id, conversation)
+    with _lock:
+        agent = _conversations.get(key)
+        if agent is None:
+            agent = _conversations[key] = Agent(base, knowledge, role, setup.style)
+        _conversations.move_to_end(key)
+        while len(_conversations) > MAX_CONVERSATIONS:
+            _conversations.popitem(last=False)
+    agent.knowledge = knowledge
+    agent.configure(base, role, setup.style)
+    return agent
 
 
 def warm_up() -> None:
     """Wczytuje modele przy starcie, żeby pierwsze pytanie nie czekało na nie."""
     t0 = time.time()
-    transcribe((np.random.default_rng(0).normal(0, 0.05, 16000) * 32767).astype(np.int16).tobytes())
-    voices.synthesize("Gotowe.", AVATARS["erbi"]["voice"])
-    agent = Agent(spoken=True)
-    agent.knowledge.search(["wydanie"], 1)  # bge-m3
-    agent.configure(None, spoken=True, persona=AVATARS["erbi"]["persona"], emotions=True)
-    agent.warm()
-    log.info("Modele wczytane w %.1f s", time.time() - t0)
+    try:
+        agent = get_agent(Setup())
+        agent.knowledge.search(["start"], 1)  # model wektorów
+        agent.warm()
+        log.info("Modele wczytane w %.1f s", time.time() - t0)
+    except Exception:
+        log.exception("Nie udało się wczytać modeli przy starcie")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    asyncio.get_running_loop().run_in_executor(stt, warm_up)
+    asyncio.get_running_loop().run_in_executor(None, warm_up)
     yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Agent wiedzy", lifespan=lifespan)
 
 
-@app.middleware("http")
-async def no_cache(request, call_next):
-    """Przeglądarka zawsze sprawdza, czy plik strony się zmienił — bez tego po zmianach trzeba Cmd+Shift+R."""
-    response = await call_next(request)
-    response.headers["Cache-Control"] = "no-cache"
-    return response
+@app.get("/bases")
+def bases() -> list[dict]:
+    return [{"id": b.id, "name": b.name, "ready": b.index_meta_file.exists(),
+             "roles": [{"id": r, "name": v["nazwa"]} for r, v in b.roles.items()]}
+            for b in map(Base, base_ids())]
 
 
-class Conversation:
-    """Jedno połączenie: agent z historią rozmowy, wybrany avatar i bieżąca odpowiedź."""
+@app.post("/warm", status_code=204)
+def warm(setup: Setup) -> None:
+    """Przygotowuje model do rozmowy w tym stylu; warto wywołać, zanim padnie pytanie."""
+    get_agent(setup).warm()
 
-    def __init__(self, socket: WebSocket):
-        self.socket = socket
-        self.agent = Agent(spoken=True)
-        self.avatar = AVATARS["erbi"]
-        self.turn = 0
-        self.seq = 0
-        self.mood: str | None = None  # ton bieżącej odpowiedzi; zdanie bez znacznika mówione jest tym samym
-        self.task: asyncio.Task | None = None
-        self.warming: asyncio.Task | None = None
-        self.cancel = threading.Event()
-        self.configure("erbi", None)
 
-    async def send(self, **msg) -> None:
-        await self.socket.send_text(json.dumps(msg, ensure_ascii=False))
+@app.post("/ask")
+def ask(q: Question) -> StreamingResponse:
+    return StreamingResponse(answer(get_agent(q, q.conversation), q.question), media_type="application/x-ndjson")
 
-    def configure(self, avatar: str | None, role: str | None) -> None:
-        self.avatar = AVATARS.get(avatar or "", self.avatar)
-        self.agent.configure(role if role in ROLES else None, spoken=True, persona=self.avatar["persona"],
-                             emotions=True)
 
-    async def warm(self) -> None:
+async def answer(agent: Agent, question: str) -> AsyncIterator[str]:
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+    cancel = threading.Event()
+    t0 = time.time()
+    timing = {}
+
+    def produce() -> None:
+        stream = agent.stream(question)
         try:
-            await asyncio.to_thread(self.agent.warm)
-        except Exception:
-            log.exception("Nie udało się rozgrzać modelu")  # pytanie i tak go wczyta, tylko wolniej
-
-    def start(self, coro) -> None:
-        """Nowa odpowiedź przerywa poprzednią (użytkownik wszedł w słowo)."""
-        self.stop()
-        self.cancel = threading.Event()
-        self.turn += 1
-        self.seq = 0
-        self.mood = None
-        self.task = asyncio.create_task(self._guarded(coro))
-
-    def stop(self) -> None:
-        self.cancel.set()
-        if self.task and not self.task.done():
-            self.task.cancel()
-
-    async def _guarded(self, coro) -> None:
-        try:
-            await coro
-        except asyncio.CancelledError:
-            raise
+            for delta in stream:
+                if cancel.is_set():
+                    break
+                loop.call_soon_threadsafe(queue.put_nowait, delta)
         except Exception as e:
             log.exception("Błąd odpowiedzi")
-            await self.send(type="error", message=str(e))
+            loop.call_soon_threadsafe(queue.put_nowait, e)
+        finally:
+            stream.close()  # zamyka strumień Ollamy, więc model przestaje generować
+            loop.call_soon_threadsafe(queue.put_nowait, None)
 
-    async def say(self, sentence: str) -> None:
-        mood, sentence = split_mood(sentence)
-        mood = self.mood = mood or self.mood
-        text = for_speech(sentence)
-        if not text:
-            return
-        wav, visemes = await asyncio.to_thread(
-            voices.synthesize, text, self.avatar["voice"], self.avatar.get("speed", 1.0),
-            self.avatar.get("pitch", 1.0), mood, self.avatar.get("style"))
-        await self.send(type="audio", turn=self.turn, seq=self.seq, text=sentence, visemes=visemes, mood=mood,
-                        data=base64.b64encode(wav).decode())
-        self.seq += 1
+    def line(**event) -> str:
+        return json.dumps(event, ensure_ascii=False) + "\n"
 
-    async def greet(self) -> None:
-        greeting = self.avatar["greeting"]
-        await self.send(type="start", turn=self.turn)
-        await self.send(type="delta", text=split_mood(greeting)[1])
-        await self.say(greeting)
-        await self.send(type="done", sources=[], timing={})
-
-    async def answer(self, question: str | None = None, audio: bytes | None = None) -> None:
-        loop = asyncio.get_running_loop()
-        t0 = time.time()
-        timing = {}
-        if audio is not None:
-            await self.send(type="state", state="transcribing")
-            question = await loop.run_in_executor(stt, transcribe, audio)
-            timing["rozpoznanie"] = round(time.time() - t0, 1)
-            await self.send(type="transcript", text=question)
-            if not question:
-                await self.send(type="state", state="idle")
-                return
-
-        await self.send(type="state", state="thinking")
-        await self.send(type="start", turn=self.turn)
-        queue: asyncio.Queue = asyncio.Queue()
-        cancel = self.cancel
-
-        def produce() -> None:
-            stream = self.agent.stream(question)
-            try:
-                for delta in stream:
-                    if cancel.is_set():
-                        break
-                    loop.call_soon_threadsafe(queue.put_nowait, delta)
-            except Exception as e:
-                loop.call_soon_threadsafe(queue.put_nowait, e)
-            finally:
-                stream.close()  # zamyka strumień Ollamy, więc model przestaje generować
-                loop.call_soon_threadsafe(queue.put_nowait, None)
-
-        loop.run_in_executor(None, produce)
-        buffer = ""
-        display = TagFilter()
+    loop.run_in_executor(None, produce)
+    try:
         while (delta := await queue.get()) is not None:
             if isinstance(delta, Exception):
-                raise delta
-            timing.setdefault("pierwsze_slowo", round(time.time() - t0, 1))
-            shown = display.feed(delta).replace("**", "")  # model czasem pogrubia nazwy mimo zakazu
-            if shown:
-                await self.send(type="delta", text=shown)
-            sentences, buffer = split_sentences(buffer + delta)
-            for sentence in sentences:
-                await self.say(sentence)
-                timing.setdefault("pierwszy_dzwiek", round(time.time() - t0, 1))
-        if buffer.strip():
-            await self.say(buffer.strip())
-        timing["calosc"] = round(time.time() - t0, 1)
-        await self.send(type="done", sources=self.agent.sources(), timing=timing)
-
-
-@app.websocket("/ws")
-async def conversation(socket: WebSocket) -> None:
-    await socket.accept()
-    conv = Conversation(socket)
-    try:
-        while True:
-            msg = await socket.receive()
-            if msg["type"] == "websocket.disconnect":
-                break
-            if msg.get("bytes"):
-                conv.start(conv.answer(audio=msg["bytes"]))
-                continue
-            data = json.loads(msg["text"])
-            match data.get("type"):
-                case "config":
-                    conv.configure(data.get("avatar"), data.get("role"))
-                    conv.warming = asyncio.create_task(conv.warm())
-                case "hello":
-                    conv.start(conv.greet())
-                case "ask":
-                    conv.start(conv.answer(question=data["text"]))
-                case "stop":
-                    conv.stop()
-    except WebSocketDisconnect:
-        pass
+                yield line(type="error", message=str(delta))
+                return
+            timing.setdefault("first_word", round(time.time() - t0, 1))
+            yield line(type="delta", text=delta)
+        timing["total"] = round(time.time() - t0, 1)
+        yield line(type="done", sources=agent.sources(), timing=timing)
     finally:
-        conv.stop()
-
-
-app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
+        cancel.set()
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("RB_PORT", "8765")))
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("RB_AGENT_PORT", "8770")))
 
 
 if __name__ == "__main__":

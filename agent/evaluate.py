@@ -1,4 +1,4 @@
-"""Trafność wyszukiwania na pytaniach testowych (agent/pytania_testowe.json).
+"""Trafność wyszukiwania na pytaniach testowych (bazy/<id>/pytania_testowe.json).
 
     uv run python -m agent.evaluate              # porównanie: wektory, słowa, oba
     uv run python -m agent.evaluate --details    # plus pytania, w których wyszukiwanie chybia
@@ -7,15 +7,14 @@ Pytanie jest trafione, gdy wśród znalezionych sekcji jest któraś z oczekiwan
 sekcji, np. „Rozpoczęcie wydania” obejmuje cały rozdział). Agent dostaje 4 sekcje, więc najważniejsze jest
 trafienie w pierwszych 4.
 """
-import argparse
 import json
-from pathlib import Path
+import sys
 
 import ollama
 
+from .config import Base, base_parser
 from .search import Knowledge
 
-QUESTIONS = Path(__file__).parent / "pytania_testowe.json"
 MODES = ["dense", "lexical", "hybrid"]
 
 
@@ -27,12 +26,15 @@ def rank_of_gold(found: list[tuple[dict, float]], gold: list[str]) -> int | None
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Trafność wyszukiwania sekcji instrukcji")
+    parser = base_parser("Trafność wyszukiwania sekcji")
     parser.add_argument("--details", action="store_true", help="pokaż pytania bez trafienia w pierwszych 4")
     args = parser.parse_args()
 
-    knowledge = Knowledge(ollama.Client())
-    questions = json.loads(QUESTIONS.read_text(encoding="utf-8"))
+    base = Base(args.baza)
+    if not base.questions_file.exists():
+        sys.exit(f"Brak pytań testowych: {base.questions_file}")
+    knowledge = Knowledge(ollama.Client(), base)
+    questions = json.loads(base.questions_file.read_text(encoding="utf-8"))
     print(f"{len(questions)} pytań\n\n{'wyszukiwanie':12} {'trafienie #1':>13} {'w pierwszych 4':>15} {'MRR':>6}")
     misses = {}
     for mode in MODES:

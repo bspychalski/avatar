@@ -1,6 +1,6 @@
-"""Wyszukiwanie sekcji instrukcji: po znaczeniu (wektory bge-m3) i po słowach (BM25), wyniki łączone (RRF).
+"""Wyszukiwanie sekcji bazy wiedzy: po znaczeniu (wektory bge-m3) i po słowach (BM25), wyniki łączone (RRF).
 
-Wektory dobrze łapią pytania zadane innymi słowami niż w instrukcji, słowa — konkretne nazwy i pojęcia
+Wektory dobrze łapią pytania zadane innymi słowami niż w tekście, słowa — konkretne nazwy i pojęcia
 („zatwierdzić”, „produkcja”, „fixVersion”), których wektory czasem nie odróżniają od ogólnych wstępów.
 """
 import math
@@ -10,7 +10,7 @@ from collections import Counter
 import numpy as np
 import ollama
 
-from .config import INDEX_FILE, INDEX_META_FILE, NOTES_FILE, SECTIONS_FILE, read_jsonl
+from .config import Base, read_jsonl
 from .index import embed
 
 STOPWORDS = set("""
@@ -50,15 +50,15 @@ class BM25:
 
 
 class Knowledge:
-    def __init__(self, client: ollama.Client):
+    def __init__(self, client: ollama.Client, base: Base):
         self.client = client
-        sections = read_jsonl(SECTIONS_FILE)
+        sections = read_jsonl(base.sections_file)
         self.sections = {s["id"]: s for s in sections}
         self.order = [s["id"] for s in sections]
-        self.vectors = np.load(INDEX_FILE)
-        self.owners = [m["id"] for m in read_jsonl(INDEX_META_FILE)]
+        self.vectors = np.load(base.index_file)
+        self.owners = [m["id"] for m in read_jsonl(base.index_meta_file)]
         # Do wyszukiwania po słowach: treść sekcji, a z fazy nauki także pytania użytkowników i pojęcia
-        notes = {n["hash"]: n for n in read_jsonl(NOTES_FILE)}
+        notes = {n["hash"]: n for n in read_jsonl(base.notes_file)}
         docs = []
         for s in sections:
             note = notes.get(s["hash"], {})

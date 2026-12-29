@@ -10,14 +10,9 @@ from huggingface_hub import snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
 from piper_tts import PiperVoice, SynthesisConfig
 
-from .config import VOICES_DIR, WHISPER_MODEL
+from .config import PRONUNCIATION, VOCABULARY, VOICES_DIR, WHISPER_MODEL
 
 SAMPLE_RATE = 16000  # przeglądarka wysyła PCM 16-bit mono 16 kHz
-
-# Słownictwo podpowiadane Whisperowi, żeby poprawnie zapisywał nazwy z ReleaseBoss
-VOCABULARY = ("ReleaseBoss, Jira, wydanie, fixVersion, Release Manager, środowisko, moduł, aplikacja, "
-              "szablon etapów, akceptacja, commit, repozytorium Git, anomalie, wdrożenie, Go-live.")
-
 
 @cache
 def whisper_path() -> str:
@@ -124,21 +119,7 @@ def split_sentences(buffer: str) -> tuple[list[str], str]:
     return sentences, buffer[start:]
 
 
-# Angielskie nazwy czytane polskim głosem: zapis fonetyczny początku słowa, końcówka odmiany
-# zostaje („w Jirze” → „w Dżirze”, „ReleaseBossa” → „Rilisbosa”). Nowe słowo sprawdzisz:
-# PiperVoice.load(...).phonemize("Dżira")
-PRONUNCIATION = [
-    (r"release\s?boss", "Rilisbos"),
-    (r"release\s+manager", "Rilis Menedżer"),
-    (r"jir", "Dżir"),
-    (r"github", "Githab"),
-    (r"bitbucket", "Bitbaket"),
-    (r"go-live", "Goł lajw"),
-    (r"fix\s?version", "fiks werszyn"),
-    (r"webhook", "łebhuk"),
-    (r"confluence", "Konflułens"),
-]
-_PRONUNCIATION = [(re.compile(rf"\b{pattern}(\w*)", re.I), spoken) for pattern, spoken in PRONUNCIATION]
+_PRONUNCIATION = [(re.compile(rf"\b{pattern}(\w*)", re.I), spoken) for pattern, spoken in PRONUNCIATION.items()]
 
 
 # Znacznik tonu zdania od modelu, np. „[z troską]” → nastrój avatara

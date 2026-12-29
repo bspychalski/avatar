@@ -1,7 +1,8 @@
-// Avatary rysowane w SVG i animowane w każdej klatce: robot Erbi i postacie ludzkie.
+// Avatary rysowane w SVG i animowane w każdej klatce: roboty Erbi i Erka.
 //
 // Wspólny „silnik” (klasa Avatar) liczy stan: kształt ust z czasów głosek, nastrój (płynne przejścia między
-// emocjami), mruganie, spojrzenie, obrót i przechył głowy, oddech. Wygląd rysuje „rig” — RobotRig albo HumanRig.
+// emocjami), mruganie, spojrzenie, obrót i przechył głowy, oddech. Wygląd rysuje „rig” —
+// Robot3DRig (avatar3d.js) albo RobotRig (2D, bez WebGL).
 // Stany rozmowy: idle, listening, thinking, speaking.
 
 const NS = "http://www.w3.org/2000/svg";
@@ -10,53 +11,36 @@ export const ORANGE = "#FF6B35";
 export const CREAM = "#F5F4EF";
 
 export const PRESETS = {
-  // Roboty: obudowa (góra/dół gradientu), kontury, drobne detale (szwy, śruby, kratki), wizjer, akcent;
+  // Obudowa (góra/dół gradientu), kontury, drobne detale (szwy, śruby, kratki), wizjer, akcent;
   // fx — siła „robotycznego” efektu głosu w przeglądarce (0 — czysty głos)
-  erbi: { kind: "robot", name: "Erbi", shell: "#F7F6F1", shellShade: "#DEDAD0", line: INK, detail: INK, visor: "#0D0F14", visorRim: "#2B303D", accent: ORANGE, fx: 0.5 },
-  erka: { kind: "robot", name: "Erka", shell: "#4E5461", shellShade: "#2B2F38", line: "#0E1015", detail: "#9AA0AE", visor: "#06070A", visorRim: "#6A7080", accent: ORANGE, fx: 0.4 },
-  // Postacie ludzkie: zdjęcie (avatar ze zdjęcia w avatarPhoto.js); rysunek 2D, gdy zdjęcie się nie wczyta
-  ola: {
-    kind: "human", name: "Ola", photo: "avatars/ola-ilustracja.jpg", skin: "#F3CBAA", shade: "#DDA382", hair: "#3B2A22", hairLight: "#7A5442", hairStyle: "long",
-    iris: "#4F7A94", outfit: "#2B2F3A", outfitLight: "#3C4252", shirt: CREAM, lanyard: ORANGE,
-    lipUpper: "#B65F5B", lipLower: "#CF7C73", top: "blazer", lashes: true,
-  },
-  marek: {
-    kind: "human", name: "Marek", photo: "avatars/marek-ilustracja.jpg", skin: "#E9B993", shade: "#CC9672", hair: "#2A2320", hairLight: "#55463E", hairStyle: "short",
-    iris: "#5A4632", outfit: INK, outfitLight: "#272B36", shirt: "#FFFFFF", lanyard: ORANGE,
-    lipUpper: "#A4605A", lipLower: "#BE7A70", top: "suit", beard: true,
-  },
-  kuba: {
-    kind: "human", name: "Kuba", photo: "avatars/kuba-ilustracja.jpg", skin: "#C58C68", shade: "#A56E4F", hair: "#1D1A19", hairLight: "#45403D", hairStyle: "curly",
-    iris: "#3A2A1F", outfit: ORANGE, outfitLight: "#FF8B5E", shirt: INK, lanyard: INK,
-    lipUpper: "#8A524A", lipLower: "#A5665B", top: "hoodie", glasses: true,
-  },
+  erbi: { name: "Erbi", shell: "#F7F6F1", shellShade: "#DEDAD0", line: INK, detail: INK, visor: "#0D0F14", visorRim: "#2B303D", accent: ORANGE, fx: 0.5 },
+  erka: { name: "Erka", shell: "#4E5461", shellShade: "#2B2F38", line: "#0E1015", detail: "#9AA0AE", visor: "#06070A", visorRim: "#6A7080", accent: ORANGE, fx: 0.4 },
 };
 
-// Kształty ust: otwarcie, połowa szerokości, zaokrąglenie, widoczność zębów, zaciśnięcie warg, warga pod zębami
+// Kształty ust: otwarcie, połowa szerokości, zaokrąglenie, zaciśnięcie warg
 const VISEMES = {
-  X: { open: 0, width: 18, round: 0, teeth: 0, press: 0, tuck: 0 },
-  M: { open: 0, width: 17, round: 0.15, teeth: 0, press: 1, tuck: 0 },
-  F: { open: 2.5, width: 18, round: 0, teeth: 1, press: 0, tuck: 1 },
-  A: { open: 13, width: 19, round: 0.1, teeth: 0.6, press: 0, tuck: 0 },
-  E: { open: 7.5, width: 22, round: 0, teeth: 0.9, press: 0, tuck: 0 },
-  I: { open: 4, width: 23, round: 0, teeth: 1, press: 0, tuck: 0 },
-  O: { open: 10, width: 13, round: 1, teeth: 0.2, press: 0, tuck: 0 },
-  U: { open: 5, width: 10.5, round: 1, teeth: 0, press: 0, tuck: 0 },
-  S: { open: 3.5, width: 14, round: 0.6, teeth: 1, press: 0, tuck: 0 },
-  C: { open: 4, width: 18, round: 0, teeth: 0.8, press: 0, tuck: 0 },
+  X: { open: 0, width: 18, round: 0, press: 0 },
+  M: { open: 0, width: 17, round: 0.15, press: 1 },
+  F: { open: 2.5, width: 18, round: 0, press: 0 },
+  A: { open: 13, width: 19, round: 0.1, press: 0 },
+  E: { open: 7.5, width: 22, round: 0, press: 0 },
+  I: { open: 4, width: 23, round: 0, press: 0 },
+  O: { open: 10, width: 13, round: 1, press: 0 },
+  U: { open: 5, width: 10.5, round: 1, press: 0 },
+  S: { open: 3.5, width: 14, round: 0.6, press: 0 },
+  C: { open: 4, width: 18, round: 0, press: 0 },
 };
-const MOUTH_KEYS = ["open", "width", "round", "teeth", "press", "tuck"];
+const MOUTH_KEYS = ["open", "width", "round", "press"];
 
-// Nastroje: parametry twarzy (uśmiech, uniesienie brwi, „zmartwienie” — wewnętrzne końce brwi w górę, powieki,
-// wzruszenie ramion, przechył głowy, lekko otwarte usta) i kolor diod robota
+// Nastroje: uśmiech, wzruszenie ramion, przechył głowy, lekko otwarte usta i kolor diod
 const MOODS = {
-  neutral: { smile: 2.5, brow: 0, inner: 0, lid: 0.14, shrug: 0, tilt: 0, jaw: 0, color: "#7FE7FF" },
-  happy: { smile: 6, brow: 1.5, inner: 0, lid: 0.22, shrug: 0, tilt: 2, jaw: 0, color: "#8DF5C4" },
-  concerned: { smile: 0, brow: 1.5, inner: 3.5, lid: 0.16, shrug: 0.8, tilt: -3, jaw: 0, color: "#8FB0FF" },
-  asking: { smile: 2.5, brow: 4, inner: 0.5, lid: 0.06, shrug: 0, tilt: 4, jaw: 0, color: "#7FE7FF" },
-  serious: { smile: 1.8, brow: -0.5, inner: -1.5, lid: 0.22, shrug: 0, tilt: 0, jaw: 0, color: "#FFC069" },
-  thinking: { smile: 1, brow: 1, inner: 0.8, lid: 0.24, shrug: 0, tilt: -2.5, jaw: 0, color: "#BBA8FF" },
-  surprised: { smile: 1.5, brow: 6, inner: 1, lid: 0, shrug: 0, tilt: -1.5, jaw: 3.5, color: "#E2FAFF" },
+  neutral: { smile: 2.5, shrug: 0, tilt: 0, jaw: 0, color: "#7FE7FF" },
+  happy: { smile: 6, shrug: 0, tilt: 2, jaw: 0, color: "#8DF5C4" },
+  concerned: { smile: 0, shrug: 0.8, tilt: -3, jaw: 0, color: "#8FB0FF" },
+  asking: { smile: 2.5, shrug: 0, tilt: 4, jaw: 0, color: "#7FE7FF" },
+  serious: { smile: 1.8, shrug: 0, tilt: 0, jaw: 0, color: "#FFC069" },
+  thinking: { smile: 1, shrug: 0, tilt: -2.5, jaw: 0, color: "#BBA8FF" },
+  surprised: { smile: 1.5, shrug: 0, tilt: -1.5, jaw: 3.5, color: "#E2FAFF" },
 };
 const MOOD_NAMES = Object.keys(MOODS);
 
@@ -79,13 +63,12 @@ function el(tag, attrs = {}, parent = null) {
   return node;
 }
 
-export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 const f = (n) => n.toFixed(2);
 const rgb = (color) => color.match(/\w\w/g).map((h) => parseInt(h, 16));
 const hex = (c) => "#" + c.map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, "0")).join("");
-const mix = (a, b, t) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t));
 
 export const LOGO_PATHS = ["M112 136 C178 136 205 184 262 256", "M112 376 C178 376 205 328 262 256", "M112 256 H262"];
 
@@ -119,7 +102,7 @@ export class Avatar {
     this.mood = "neutral";
     this.moodUntil = 0;
     this.weights = Object.fromEntries(MOOD_NAMES.map((m) => [m, m === "neutral" ? 1 : 0]));
-    this.v = { rot: 0, yaw: 0, pitch: 0, tx: 0, ty: 0, gx: 0, gy: 0, browL: 0, shrug: 0, ...MOODS.neutral, ...VISEMES.X };
+    this.v = { rot: 0, yaw: 0, pitch: 0, tx: 0, ty: 0, gx: 0, gy: 0, shrug: 0, ...MOODS.neutral, ...VISEMES.X };
     this.level = 0;
     this.blink = 0;
     this.breath = 0;
@@ -128,7 +111,6 @@ export class Avatar {
     this.yawTarget = 0;
     this.gazeTarget = [0, 0];
     this.nod = 0;
-    this.browPulse = 0;
     this.shrugPulse = 0;
     this.slowLevel = 0;
     this.blinkStart = -1;
@@ -142,33 +124,31 @@ export class Avatar {
     this.lastNod = 0;
     this.time = performance.now();
     this.setPreset("erbi");
-    setTimeout(() => this.preload(), 300);
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  // Roboty w 3D, postacie z portretu (WebGL). Do czasu wczytania zostaje poprzedni avatar (przygaszony) —
+  // Robot w 3D (WebGL). Do czasu wczytania zostaje poprzedni avatar (przygaszony) —
   // rysunek 2D tylko wtedy, gdy wersja docelowa się nie wczyta albo przeglądarka nie ma WebGL
   setPreset(id) {
     const preset = (this.preset = PRESETS[id] || PRESETS.erbi);
     const fallback = () => {
       this.rig?.dispose?.();
-      this.rig = preset.kind === "robot" ? new RobotRig(this) : new HumanRig(this);
+      this.rig = new RobotRig(this);
       this.rig.build();
     };
-    const target = preset.kind === "robot" ? ["./avatar3d.js", "Robot3DRig"] : preset.photo ? ["./avatarPhoto.js", "PhotoRig"] : null;
-    if (!target || !document.createElement("canvas").getContext("webgl2")) return fallback();
+    if (!document.createElement("canvas").getContext("webgl2")) return fallback();
     this.host.classList.add("loading");
-    import(target[0])
-      .then(async (module) => {
-        const rig = new module[target[1]](this);
-        await rig.build();
+    import("./avatar3d.js")
+      .then(({ Robot3DRig }) => {
+        const rig = new Robot3DRig(this);
+        rig.build();
         if (this.preset !== preset) return rig.dispose();
         this.rig?.dispose?.();
         this.rig = rig;
         rig.mount();
       })
       .catch((err) => {
-        console.warn(`Avatar ${preset.name} bez WebGL/portretu, zostaje 2D:`, err);
+        console.warn(`Avatar ${preset.name} bez WebGL, zostaje 2D:`, err);
         if (this.preset === preset) fallback();
       })
       .finally(() => {
@@ -176,24 +156,12 @@ export class Avatar {
       });
   }
 
-  // Wczytanie w tle modułów 3D i portretów (z wykryciem twarzy), żeby zmiana avatara była natychmiastowa
-  preload() {
-    const photos = Object.values(PRESETS).map((p) => p.photo).filter(Boolean);
-    import("./avatar3d.js").catch(() => {});
-    import("./avatarPhoto.js").then((m) => m.preloadFaces(photos)).catch(() => {});
-  }
-
-  // Postacie ludzkie patrzą na rozmówcę: bez zerkania w bok, ruchy głowy i oczu ledwie widoczne
-  get calm() {
-    return this.preset.kind === "human";
-  }
-
   setState(state) {
     if (state === this.state) return;
     this.state = state;
     if (state === "thinking") {
-      this.gazeTarget = this.calm ? [-0.6, -0.8] : [-4, -4.5];
-      this.yawTarget = this.calm ? -0.04 : -0.3;
+      this.gazeTarget = [-4, -4.5];
+      this.yawTarget = -0.3;
     }
     if (state === "listening") { this.gazeTarget = [0, 0]; this.yawTarget = 0; }
     if (state !== "speaking") this.track = null;
@@ -210,17 +178,16 @@ export class Avatar {
     this.track = visemes?.length ? { visemes, start: startTime, index: 0 } : null;
     this.setMood(mood || moodFromText(text), 2500);
     if (this.mood === "concerned" && /nie wiem|nie mam|nie znam/i.test(text)) this.shrugPulse = 1;
-    if (this.mood === "asking" || this.mood === "surprised") this.browPulse = 1;
-    this.yawTarget = this.calm ? rand(-0.04, 0.04) : rand(-0.22, 0.22);
-    if (Math.random() < (this.calm ? 0.15 : 0.5)) this.blinkStart = performance.now();
-    if (Math.random() < (this.calm ? 0.2 : 0.35) || this.mood === "happy") this.nod = this.calm ? 0.6 : 1;
+    this.yawTarget = rand(-0.22, 0.22);
+    if (Math.random() < 0.5) this.blinkStart = performance.now();
+    if (Math.random() < 0.35 || this.mood === "happy") this.nod = 1;
   }
 
   // Krótka reakcja poza mową, np. zdziwienie, gdy nie udało się rozpoznać pytania
   react(mood, ms = 1800) {
     this.setMood(mood, ms);
     if (mood === "concerned") this.shrugPulse = 1;
-    if (mood === "surprised") { this.browPulse = 1; this.blinkStart = performance.now(); }
+    if (mood === "surprised") this.blinkStart = performance.now();
   }
 
   setMood(mood, ms) {
@@ -285,11 +252,11 @@ export class Avatar {
     for (const m of MOOD_NAMES) this.weights[m] = lerp(this.weights[m], m === target ? 1 : 0, k(4));
     const P = (key) => MOOD_NAMES.reduce((s, m) => s + this.weights[m] * MOODS[m][key], 0);
 
-    // Akcent w mowie (nagły wzrost głośności) → skinienie albo uniesienie brwi
+    // Akcent w mowie (nagły wzrost głośności) → czasem skinienie
     this.slowLevel = lerp(this.slowLevel, level, k(3));
     if (speaking && level - this.slowLevel > 0.28 && now - this.lastEmphasis > 700) {
       this.lastEmphasis = now;
-      if (Math.random() < 0.55) this.nod = 1; else this.browPulse = 0.8;
+      if (Math.random() < 0.55) this.nod = 1;
     }
 
     // Słuchanie: przytaknięcie w pauzie mówiącego
@@ -303,7 +270,7 @@ export class Avatar {
     }
 
     // Zerknięcie w bok co kilka sekund: najpierw oczy, chwilę później głowa
-    if (this.state === "idle" && !this.calm && now > this.nextGlance) {
+    if (this.state === "idle" && now > this.nextGlance) {
       const side = Math.random() < 0.5 ? -1 : 1;
       this.gazeTarget = [side * 4, rand(-1.5, 1)];
       setTimeout(() => { if (this.state === "idle") this.yawTarget = side * 0.32; }, 160);
@@ -317,28 +284,21 @@ export class Avatar {
     }
 
     this.nod = Math.max(0, this.nod - dt * 2.6);
-    this.browPulse = Math.max(0, this.browPulse - dt * 1.8);
     this.shrugPulse = Math.max(0, this.shrugPulse - dt * 1.4);
 
-    // Cele ruchu głowy i twarzy. Postacie ludzkie: ruchy głowy o ponad połowę mniejsze, a powieki nie zmieniają
-    // się z nastrojem (częściowo opadająca powieka wyglądała jak ruch oczu) — tylko mruganie
-    const m = this.calm ? 0.4 : 1;
+    // Cele ruchu głowy i twarzy
     this.breath = wave(1.5, 0) * 1.3;
-    let rot = (wave(0.55, 0) * 1.3 + wave(1.25, 2) * 0.5 + P("tilt")) * m;
-    let tx = wave(0.37, 1) * 1.5 * m, ty = this.breath * 0.6;
-    let yaw = this.yawTarget + wave(0.45, 3) * (this.calm ? 0.01 : 0.05);
-    let brow = P("brow"), browL = 0, lid = this.calm ? MOODS.neutral.lid : P("lid");
+    let rot = wave(0.55, 0) * 1.3 + wave(1.25, 2) * 0.5 + P("tilt");
+    let tx = wave(0.37, 1) * 1.5, ty = this.breath * 0.6;
+    let yaw = this.yawTarget + wave(0.45, 3) * 0.05;
     if (speaking) {
-      rot += wave(1.9, 1) * 2 * (0.4 + this.slowLevel) * m;
-      yaw += wave(1.1, 0.5) * (this.calm ? 0.015 : 0.08) * (0.5 + this.slowLevel);
-      brow += this.slowLevel * 2;
+      rot += wave(1.9, 1) * 2 * (0.4 + this.slowLevel);
+      yaw += wave(1.1, 0.5) * 0.08 * (0.5 + this.slowLevel);
     } else if (this.state === "listening") {
-      rot += 4.5 * m; ty -= 2.5 * m; brow += 1.5 + this.micLevel * 2;
-      if (!this.calm) lid = 0.08;
+      rot += 4.5; ty -= 2.5;
     } else if (this.state === "thinking") {
-      tx -= 2; browL = 3;
+      tx -= 2;
     }
-    brow += this.browPulse * 4;
     const shrug = this.shrugPulse * P("shrug");
 
     v.rot = lerp(v.rot, rot, k(5));
@@ -346,10 +306,6 @@ export class Avatar {
     v.pitch = lerp(v.pitch, this.nod, k(12));
     v.tx = lerp(v.tx, tx, k(4));
     v.ty = lerp(v.ty, ty + shrug * 3, k(8));
-    v.brow = lerp(v.brow, brow, k(9));
-    v.inner = lerp(v.inner, P("inner"), k(7));
-    v.browL = lerp(v.browL, browL, k(6));
-    v.lid = lerp(v.lid, lid, k(6));
     v.smile = lerp(v.smile, P("smile") * (speaking ? 0.85 : 1), k(4));
     v.shrug = lerp(v.shrug, shrug, k(10));
 
@@ -359,16 +315,15 @@ export class Avatar {
     // Ruchy oczu
     if (now > this.nextSaccade) {
       this.nextSaccade = now + rand(600, 2400);
-      const g = this.calm ? 0.35 : 1; // drobne ruchy oczu; ludzie patrzą prawie nieruchomo na rozmówcę
-      if (this.state !== "thinking" && !this.glanceUntil) this.gazeTarget = [rand(-1.6, 1.6) * g, rand(-1.1, 0.9) * g];
+      if (this.state !== "thinking" && !this.glanceUntil) this.gazeTarget = [rand(-1.6, 1.6), rand(-1.1, 0.9)];
     }
     v.gx = lerp(v.gx, this.gazeTarget[0], k(25));
     v.gy = lerp(v.gy, this.gazeTarget[1], k(25));
 
-    // Mruganie co 2–5,5 s, czasem podwójne (postacie ludzkie: spokojniej, co 3,5–6,5 s, pojedynczo)
+    // Mruganie co 2–5,5 s, czasem podwójne
     if (now > this.nextBlink) {
       this.blinkStart = now;
-      this.nextBlink = now + (this.calm ? rand(3500, 6500) : Math.random() < 0.15 ? 260 : rand(2000, 5500));
+      this.nextBlink = now + (Math.random() < 0.15 ? 260 : rand(2000, 5500));
     }
     const b = (now - this.blinkStart) / 160;
     this.blink = b >= 0 && b < 1 ? Math.sin(b * Math.PI) : 0;
@@ -609,282 +564,5 @@ class RobotRig {
       dot.setAttribute("opacity", f(s.ears));
     }
     this.chestLight.setAttribute("opacity", f(s.chest));
-  }
-}
-
-// ======================================================================================
-// Postacie ludzkie
-// ======================================================================================
-
-const EYES = [[170, 200], [230, 200]];
-const MOUTH = [200, 256];
-
-const HAIR = {
-  short: {
-    front: "M128 202 C116 146 146 100 200 98 C256 96 286 142 272 204 L266 200 C265 172 256 154 240 146 " +
-           "C226 158 192 158 170 148 C152 156 139 172 134 202 Z",
-    shine: "M170 118 C188 108 210 106 230 112",
-  },
-  long: {
-    back: "M122 208 C110 132 156 90 204 92 C256 94 294 136 280 214 C282 262 290 306 306 352 " +
-          "L96 352 C112 306 120 262 122 208 Z",
-    front: "M128 196 C124 134 164 100 206 100 C250 100 278 136 274 196 C266 166 248 144 222 134 " +
-           "C206 154 172 164 142 168 C136 176 131 186 128 196 Z",
-    locks: ["M127 184 C114 246 120 306 140 352 L156 352 C142 306 133 256 132 204 Z",
-            "M273 184 C286 246 280 306 260 352 L244 352 C258 306 267 256 268 204 Z"],
-    shine: "M168 128 C184 116 206 112 226 116",
-  },
-  curly: {
-    front: "M128 196 C122 140 154 104 200 102 C246 100 280 140 272 196 C262 168 244 152 200 150 " +
-           "C160 150 140 166 128 196 Z",
-    curls: true,
-  },
-};
-
-class HumanRig {
-  constructor(avatar) {
-    this.a = avatar;
-  }
-
-  build() {
-    const p = this.a.preset;
-    const shadeDark = mix(p.shade, "#000000", 0.2);
-    const [svg, defs] = svgRoot(this.a.host, p.name);
-
-    const faceGrad = el("radialGradient", { id: "face-grad", cx: "0.5", cy: "0.42", r: "0.62" }, defs);
-    el("stop", { offset: "0.72", "stop-color": p.skin }, faceGrad);
-    el("stop", { offset: "1", "stop-color": mix(p.skin, p.shade, 0.75) }, faceGrad);
-    const clothGrad = el("linearGradient", { id: "cloth-grad", x1: "0", y1: "0", x2: "0", y2: "1" }, defs);
-    el("stop", { offset: "0", "stop-color": p.outfitLight }, clothGrad);
-    el("stop", { offset: "0.6", "stop-color": p.outfit }, clothGrad);
-    const neckGrad = el("linearGradient", { id: "neck-grad", x1: "0", y1: "0", x2: "0", y2: "1" }, defs);
-    el("stop", { offset: "0", "stop-color": shadeDark }, neckGrad);
-    el("stop", { offset: "0.45", "stop-color": p.shade }, neckGrad);
-
-    el("circle", { cx: 200, cy: 230, r: 178, fill: CREAM }, svg);
-
-    // Tylne włosy: za tułowiem, ale ruszają się z głową
-    this.headBack = el("g", {}, svg);
-    if (HAIR[p.hairStyle].back) el("path", { d: HAIR[p.hairStyle].back, fill: p.hair }, this.headBack);
-
-    // Tułów (oddycha, wzrusza ramionami)
-    this.body = el("g", {}, svg);
-    el("path", { d: "M176 258 L176 332 Q200 348 224 332 L224 258 Z", fill: "url(#neck-grad)" }, this.body);
-    this.buildOutfit(p);
-    el("path", { d: "M184 336 L252 378 M216 334 L266 376", stroke: p.lanyard, "stroke-width": 4, "stroke-linecap": "round" }, this.body);
-    this.badge = el("g", {}, this.body);
-    el("rect", { width: 50, height: 62, rx: 7, fill: "#FFFFFF", stroke: "rgba(0,0,0,.14)" }, this.badge);
-    el("rect", { x: 21, y: -4, width: 8, height: 7, rx: 2, fill: "#9A9890" }, this.badge);
-    logoMark(this.badge, 8, 8, 34);
-    const label = el("text", { x: 25, y: 54, "text-anchor": "middle", "font-size": 6.6, "font-weight": 700, fill: INK, "font-family": "Verdana, sans-serif" }, this.badge);
-    label.textContent = "ReleaseBoss";
-
-    // Głowa: warstwy przesuwane przy obrocie w różnym stopniu
-    this.head = el("g", {}, svg);
-    this.ears = el("g", {}, this.head);
-    if (p.hairStyle !== "long") {
-      for (const x of [129, 271]) {
-        el("ellipse", { cx: x, cy: 212, rx: 11, ry: 19, fill: p.shade }, this.ears);
-        el("ellipse", { cx: x, cy: 213, rx: 5, ry: 10, fill: shadeDark, opacity: 0.35 }, this.ears);
-      }
-    }
-    el("path", { d: "M176 266 Q200 314 224 266 L224 294 Q200 312 176 294 Z", fill: shadeDark, opacity: 0.45 }, this.head);
-    this.face = el("path", { d: "M200 108 C252 108 274 150 274 200 C274 258 242 294 200 294 C158 294 126 258 126 200 C126 150 148 108 200 108 Z", fill: "url(#face-grad)" }, this.head);
-    this.beard = el("g", {}, this.head);
-    if (p.beard) {
-      el("path", { d: "M134 222 C138 274 168 300 200 300 C232 300 262 274 266 222 C258 256 240 272 222 274 C214 266 186 266 178 274 C160 272 142 256 134 222 Z", fill: p.hair, opacity: 0.2 }, this.beard);
-      el("path", { d: "M180 246 Q200 238 220 246 Q200 243 180 246 Z", fill: p.hair, opacity: 0.25 }, this.beard);
-    }
-
-    this.features = el("g", {}, this.head);
-    this.cheeks = [152, 248].map((cx) => el("ellipse", { cx, cy: 236, rx: 15, ry: 8, fill: "#E8826F", opacity: 0.15 }, this.features));
-
-    this.nose = el("g", {}, this.features);
-    el("path", { d: "M197 204 C195 216 192 225 190 231", fill: "none", stroke: p.shade, "stroke-width": 2.2, "stroke-linecap": "round", opacity: 0.8 }, this.nose);
-    el("path", { d: "M189 233 Q193 240 200 239 Q207 240 211 233", fill: "none", stroke: p.shade, "stroke-width": 2.4, "stroke-linecap": "round" }, this.nose);
-    for (const cx of [194.5, 205.5]) el("ellipse", { cx, cy: 236.5, rx: 2.3, ry: 1.3, fill: shadeDark, opacity: 0.45 }, this.nose);
-    el("ellipse", { cx: 201, cy: 226, rx: 2, ry: 5, fill: "#FFFFFF", opacity: 0.16 }, this.nose);
-
-    this.buildMouth(p, defs);
-    this.eyes = EYES.map(([cx, cy], i) => this.buildEye(p, defs, cx, cy, i));
-    this.brows = EYES.map(() => el("path", { fill: "none", stroke: p.hair, "stroke-width": 5.5, "stroke-linecap": "round" }, this.features));
-
-    if (p.glasses) {
-      const gl = el("g", { fill: "rgba(255,255,255,.08)", stroke: INK, "stroke-width": 3 }, this.features);
-      el("rect", { x: 148, y: 186, width: 44, height: 29, rx: 10 }, gl);
-      el("rect", { x: 208, y: 186, width: 44, height: 29, rx: 10 }, gl);
-      el("path", { d: "M192 197 Q200 191 208 197 M148 196 L130 192 M252 196 L270 192", fill: "none" }, gl);
-      el("path", { d: "M156 208 L166 190 M216 208 L226 190", stroke: "#FFFFFF", "stroke-width": 2, opacity: 0.35 }, gl);
-    }
-
-    this.hairFront = el("g", {}, this.head);
-    const hair = HAIR[p.hairStyle];
-    for (const d of hair.locks || []) el("path", { d, fill: p.hair }, this.hairFront);
-    el("path", { d: hair.front, fill: p.hair }, this.hairFront);
-    if (hair.curls) {
-      for (let a = 0; a <= 16; a++) {
-        const t = Math.PI * (1.05 + (a / 16) * 0.9);
-        const r = 76 + (a % 2) * 4;
-        const cx = 200 + Math.cos(t) * r, cy = 196 + Math.sin(t) * (r + 14);
-        el("circle", { cx, cy, r: 15 + (a % 3) * 2, fill: p.hair }, this.hairFront);
-        if (a % 2) el("path", { d: `M${f(cx - 6)} ${f(cy - 4)} q6 -6 12 0`, fill: "none", stroke: p.hairLight, "stroke-width": 2, opacity: 0.6 }, this.hairFront);
-      }
-    }
-    if (hair.shine) el("path", { d: hair.shine, fill: "none", stroke: p.hairLight, "stroke-width": 2.5, "stroke-linecap": "round", opacity: 0.45 }, this.hairFront);
-  }
-
-  buildOutfit(p) {
-    const shoulders = "M26 440 C30 380 78 350 152 336 Q200 326 248 336 C322 350 370 380 374 440 Z";
-    if (p.top === "hoodie") {
-      el("path", { d: shoulders, fill: "url(#cloth-grad)" }, this.body);
-      el("path", { d: "M140 344 C150 314 250 314 260 344 C246 332 154 332 140 344 Z", fill: mix(p.outfit, "#000000", 0.18) }, this.body);
-      el("path", { d: "M176 336 Q200 330 224 336 L210 372 Q200 378 190 372 Z", fill: p.shirt }, this.body);
-      el("path", { d: "M186 346 L182 394 M214 346 L218 394", stroke: CREAM, "stroke-width": 3, "stroke-linecap": "round" }, this.body);
-      return;
-    }
-    el("path", { d: "M146 338 Q200 326 254 338 L246 440 L154 440 Z", fill: p.shirt }, this.body);
-    el("path", { d: "M26 440 C30 380 78 350 152 336 L190 440 Z", fill: "url(#cloth-grad)" }, this.body);
-    el("path", { d: "M374 440 C370 380 322 350 248 336 L210 440 Z", fill: "url(#cloth-grad)" }, this.body);
-    el("path", { d: "M152 336 L186 404 L170 364 L138 348 Z", fill: p.outfitLight }, this.body);
-    el("path", { d: "M248 336 L214 404 L230 364 L262 348 Z", fill: p.outfitLight }, this.body);
-    if (p.top === "suit") {
-      el("path", { d: "M170 332 L196 370 L182 333 Z", fill: p.shirt, stroke: "rgba(0,0,0,.12)" }, this.body);
-      el("path", { d: "M230 332 L204 370 L218 333 Z", fill: p.shirt, stroke: "rgba(0,0,0,.12)" }, this.body);
-      el("path", { d: "M193 360 L207 360 L210 368 L205 426 L200 434 L195 426 L190 368 Z", fill: "#2E3A55" }, this.body);
-      el("path", { d: "M193 360 L207 360 L204 370 L196 370 Z", fill: "#3B4A6B" }, this.body);
-    } else {
-      el("path", { d: "M168 334 Q200 362 232 334", fill: "none", stroke: mix(p.shirt, "#000000", 0.12), "stroke-width": 2 }, this.body);
-    }
-  }
-
-  buildEye(p, defs, cx, cy, i) {
-    const almond = `M${cx - 13} ${cy + 0.5} C${cx - 9} ${cy - 8} ${cx + 8} ${cy - 9} ${cx + 13} ${cy - 1} ` +
-                   `C${cx + 9} ${cy + 6.5} ${cx - 8} ${cy + 7.5} ${cx - 13} ${cy + 0.5} Z`;
-    const clip = el("clipPath", { id: `eye-${i}` }, defs);
-    el("path", { d: almond }, clip);
-    const g = el("g", {}, this.features);
-    el("path", { d: `M${cx - 12} ${cy - 11} Q${cx} ${cy - 17} ${cx + 12} ${cy - 11}`, fill: "none", stroke: p.shade, "stroke-width": 1.5, opacity: 0.7 }, g);
-    el("path", { d: almond, fill: "#FBFAF7" }, g);
-    const inner = el("g", { "clip-path": `url(#eye-${i})` }, g);
-    const iris = el("g", {}, inner);
-    el("circle", { cx, cy, r: 6.6, fill: p.iris, stroke: "rgba(0,0,0,.35)", "stroke-width": 1 }, iris);
-    el("circle", { cx, cy, r: 3.1, fill: "#0E0F12" }, iris);
-    el("circle", { cx: cx + 2.2, cy: cy - 2.3, r: 1.7, fill: "#FFFFFF" }, iris);
-    el("circle", { cx: cx - 2, cy: cy + 2, r: 0.8, fill: "#FFFFFF", opacity: 0.7 }, iris);
-    const lid = el("path", { fill: p.skin }, inner);
-    const lash = el("path", { fill: "none", stroke: "#24191A", "stroke-width": p.lashes ? 3 : 2.4, "stroke-linecap": "round" }, g);
-    el("path", { d: `M${cx - 10} ${cy + 6.5} Q${cx} ${cy + 9.5} ${cx + 10} ${cy + 5.5}`, fill: "none", stroke: p.shade, "stroke-width": 1.2, opacity: 0.6 }, g);
-    return { cx, cy, iris, lid, lash, outer: i === 0 ? -1 : 1 };
-  }
-
-  buildMouth(p, defs) {
-    const clip = el("clipPath", { id: "mouth-clip" }, defs);
-    this.mouthClip = el("path", {}, clip);
-    this.mouthOpening = el("path", { fill: "#4A1D24" }, this.features);
-    const inner = el("g", { "clip-path": "url(#mouth-clip)" }, this.features);
-    this.teethUpper = el("rect", { fill: "#FFFFFF" }, inner);
-    this.teethLower = el("rect", { fill: "#F1EEE8" }, inner);
-    this.tongue = el("ellipse", { fill: "#C4545E" }, inner);
-    this.lipUpper = el("path", { fill: p.lipUpper }, this.features);
-    this.lipLower = el("path", { fill: p.lipLower }, this.features);
-    this.lipShine = el("ellipse", { fill: "#FFFFFF", opacity: 0.18 }, this.features);
-    this.lipSeam = el("path", { fill: "none", stroke: mix(p.lipUpper, "#000000", 0.35), "stroke-width": 1.3, "stroke-linecap": "round" }, this.features);
-  }
-
-  render() {
-    const a = this.a, v = a.v;
-    this.body.setAttribute("transform", `translate(0 ${f(a.breath - v.shrug * 6)})`);
-    this.badge.setAttribute("transform", `translate(236 ${f(372 + a.breath * 0.4)}) rotate(${f(-6 + v.rot * 0.4)} 25 0)`);
-    const head = a.headTransform();
-    this.head.setAttribute("transform", head);
-    this.headBack.setAttribute("transform", `${head} translate(${f(-v.yaw * 3)} 0)`);
-    // Obrót na boki: im bliżej przodu twarzy, tym większe przesunięcie
-    this.ears.setAttribute("transform", `translate(${f(-v.yaw * 5)} 0)`);
-    this.face.setAttribute("transform", `translate(${f(v.yaw * 1.5)} 0)`);
-    this.beard.setAttribute("transform", `translate(${f(v.yaw * 3)} ${f(v.pitch * 1.5)})`);
-    this.features.setAttribute("transform", `translate(${f(v.yaw * 8)} ${f(v.pitch * 4)})`);
-    this.nose.setAttribute("transform", `translate(${f(v.yaw * 3)} 0)`);
-    this.hairFront.setAttribute("transform", `translate(${f(v.yaw * 3)} ${f(v.pitch * 0.8)})`);
-
-    for (const eye of this.eyes) {
-      const { cx, cy } = eye;
-      // Powieka: 0 — oko otwarte, 1 — zamknięte
-      const amount = clamp(Math.max(v.lid, a.blink) + Math.max(0, v.smile - 4) * 0.03, 0, 1);
-      const edge = lerp(cy - 9, cy + 7, amount);
-      const corner = lerp(cy - 1, cy + 3, amount);
-      const ctrl = 2 * edge - corner;
-      eye.lid.setAttribute("d", `M${cx - 16} ${cy - 18} L${cx + 16} ${cy - 18} L${cx + 16} ${f(corner)} Q${cx} ${f(ctrl)} ${cx - 16} ${f(corner)} Z`);
-      const o = eye.outer * 14;
-      const flick = a.preset.lashes ? ` M${f(cx + o)} ${f(corner - 0.5)} l${eye.outer * 3.5} -3` : "";
-      eye.lash.setAttribute("d", `M${cx - 14} ${f(corner + 0.5)} Q${cx} ${f(ctrl)} ${cx + 14} ${f(corner - 0.5)}${flick}`);
-      eye.iris.setAttribute("transform", `translate(${f(v.gx)} ${f(v.gy + amount * 2)})`);
-    }
-
-    // Brwi: zewnętrzny koniec, szczyt, wewnętrzny koniec; „inner” unosi wewnętrzne końce (zmartwienie)
-    EYES.forEach(([cx], i) => {
-      const dir = i === 0 ? -1 : 1;
-      const raise = v.brow + (i === 0 ? v.browL : 0);
-      const outer = [cx + dir * 20, 177 - raise * 0.8 + v.inner * 0.3];
-      const peak = [cx + dir * 3, 167 - raise - v.inner * 0.4];
-      const inner = [cx - dir * 17, 173 - raise - v.inner];
-      this.brows[i].setAttribute("d", `M${f(outer[0])} ${f(outer[1])} Q${f(peak[0])} ${f(peak[1])} ${f(inner[0])} ${f(inner[1])}`);
-    });
-
-    this.cheeks.forEach((c) => {
-      c.setAttribute("cy", f(236 - v.smile * 0.5));
-      c.setAttribute("opacity", f(0.12 + v.smile * 0.012));
-    });
-    this.renderMouth(v);
-  }
-
-  renderMouth(m) {
-    const [cx, cy] = MOUTH;
-    const w = m.width + Math.max(0, m.smile) * 0.6, x0 = cx - w, x1 = cx + w; // uśmiech poszerza usta
-    const yc = cy - m.smile * 0.9; // kąciki
-    const k = 0.5 - 0.3 * m.round; // okrągłe usta: punkty kontrolne bliżej kącików
-    const up = m.open * (0.32 + 0.1 * m.round);
-    const down = Math.max(0, m.open * (0.68 - 0.1 * m.round) + m.smile * 0.5 - m.tuck * 1.5);
-    // Szczyt krzywej Béziera to 3/4 odległości punktu kontrolnego
-    const uy = yc - up / 0.75, ly = yc + down / 0.75;
-    const opening = `M${f(x0)} ${f(yc)} C${f(x0 + w * k)} ${f(uy)} ${f(x1 - w * k)} ${f(uy)} ${f(x1)} ${f(yc)} ` +
-                    `C${f(x1 - w * k)} ${f(ly)} ${f(x0 + w * k)} ${f(ly)} ${f(x0)} ${f(yc)} Z`;
-    this.mouthOpening.setAttribute("d", opening);
-    this.mouthClip.setAttribute("d", opening);
-    this.lipSeam.setAttribute("d", `M${f(x0)} ${f(yc)} C${f(x0 + w * k)} ${f(uy)} ${f(x1 - w * k)} ${f(uy)} ${f(x1)} ${f(yc)}`);
-
-    // Górna warga z łukiem Kupidyna
-    const upperT = 4.2 * (1 - 0.35 * m.press) + 1.5 * m.round;
-    const top = yc - up - upperT;
-    this.lipUpper.setAttribute("d",
-      `M${f(x0 - 1.5)} ${f(yc + 0.5)} C${f(x0 + w * 0.3)} ${f(top + 2)} ${f(cx - w * 0.35)} ${f(top - 0.5)} ${f(cx - 3)} ${f(top)} ` +
-      `Q${cx} ${f(top + 1.6)} ${f(cx + 3)} ${f(top)} C${f(cx + w * 0.35)} ${f(top - 0.5)} ${f(x1 - w * 0.3)} ${f(top + 2)} ${f(x1 + 1.5)} ${f(yc + 0.5)} ` +
-      `C${f(x1 - w * k)} ${f(uy)} ${f(x0 + w * k)} ${f(uy)} ${f(x0 - 1.5)} ${f(yc + 0.5)} Z`);
-
-    // Dolna warga (przy „f/w” podciągnięta pod zęby)
-    const lowerT = 5.5 * (1 - 0.3 * m.press) + 2 * m.round - 1.5 * m.tuck;
-    const bottom = yc + (down + lowerT) / 0.75;
-    this.lipLower.setAttribute("d",
-      `M${f(x0 - 1)} ${f(yc)} C${f(x0 + w * k)} ${f(ly)} ${f(x1 - w * k)} ${f(ly)} ${f(x1 + 1)} ${f(yc)} ` +
-      `C${f(x1 - w * 0.25)} ${f(bottom)} ${f(x0 + w * 0.25)} ${f(bottom)} ${f(x0 - 1)} ${f(yc)} Z`);
-    this.lipShine.setAttribute("cx", cx);
-    this.lipShine.setAttribute("cy", f(yc + down + lowerT * 0.45));
-    this.lipShine.setAttribute("rx", f(w * 0.35));
-    this.lipShine.setAttribute("ry", f(Math.max(0.5, lowerT * 0.18)));
-
-    const visible = clamp((m.open - 1) / 3, 0, 1);
-    this.teethUpper.setAttribute("x", f(x0));
-    this.teethUpper.setAttribute("y", f(yc - up - 1));
-    this.teethUpper.setAttribute("width", f(w * 2));
-    this.teethUpper.setAttribute("height", f(2.5 + m.open * 0.3));
-    this.teethUpper.setAttribute("opacity", f(m.teeth * visible));
-    this.teethLower.setAttribute("x", f(x0));
-    this.teethLower.setAttribute("y", f(yc + down - 1.5 - m.open * 0.12));
-    this.teethLower.setAttribute("width", f(w * 2));
-    this.teethLower.setAttribute("height", f(2 + m.open * 0.15));
-    this.teethLower.setAttribute("opacity", f(m.teeth * 0.6 * clamp((m.open - 3) / 4, 0, 1)));
-    this.tongue.setAttribute("cx", cx);
-    this.tongue.setAttribute("cy", f(yc + down));
-    this.tongue.setAttribute("rx", f(w * 0.55));
-    this.tongue.setAttribute("ry", f(Math.max(0, m.open - 4) * 0.35));
   }
 }

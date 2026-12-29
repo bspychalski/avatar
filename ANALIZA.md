@@ -26,7 +26,7 @@ mikrofon ─► Whisper (MLX) ─► serwer (FastAPI, WebSocket)
                               │ 2. Qwen3 8B (Ollama) pisze odpowiedź ze znacznikami tonu zdań
                               │ 3. Piper syntezuje zdanie po zdaniu + czasy głosek (kształty ust)
                               ▼
-                przeglądarka: avatar (robot 3D albo postać z portretu), napisy, zapis rozmowy
+                przeglądarka: avatar (robot 3D), napisy, zapis rozmowy
 ```
 
 | Warstwa | Wybór | Uwagi |
@@ -35,7 +35,7 @@ mikrofon ─► Whisper (MLX) ─► serwer (FastAPI, WebSocket)
 | Wektory | bge-m3 | wielojęzyczny |
 | Mowa → tekst | Whisper large-v3-turbo (mlx-whisper) | podpowiedź słownictwa ReleaseBoss; pobierany raz, potem offline |
 | Tekst → mowa | Piper, polskie głosy | ok. 0,1–0,5 s na zdanie |
-| Avatary | three.js 0.187 (roboty 3D), MediaPipe Face Landmarker (postacie z portretu) | wszystko dołączone lokalnie w `web/vendor/` |
+| Avatary | three.js 0.187 (roboty 3D) | wszystko dołączone lokalnie w `web/vendor/` |
 
 ## 4. Wiedza z instrukcji
 
@@ -121,9 +121,6 @@ Możliwe dalsze kroki: przełączanie liczby stanowisk, mniejszy model do rozmow
 |---|---|---|
 | Erbi (robot) | mc_speech | tempo 94%, efekt robota 0,5 |
 | Erka (robot) | gosia | tempo 92%, wysokość 104%, efekt 0,4 |
-| Ola | gosia | żywsza melodia (noise 0,8) |
-| Marek | mc_speech | wysokość 88%, tempo 95% (dojrzały głos; warianty do porównania: `/glosy/`) |
-| Kuba | mc_speech | bez zmian |
 
 Licencje poszczególnych głosów Pipera trzeba sprawdzić (karty modeli) przed użyciem komercyjnym.
 
@@ -142,40 +139,26 @@ Licencje poszczególnych głosów Pipera trzeba sprawdzić (karty modeli) przed 
 | Postacie 2D (SVG) | „nie do końca się podobają” | płaskie |
 | Robot Erbi 2D, potem 3D (three.js), wariant grafitowy Erka | **najlepiej oceniany** | kształt z ikony ReleaseBoss, wizjer z diodami, szyja z trzech przewodów jak w logo, logo na piersi, rysujące się logo przy „myśleniu” |
 | Postacie ze zdjęć (siatka MediaPipe) | „jak z horroru” | fotorealizm wzmacnia każdą deformację; oczy „pływały” (przesuwanie punktów wg głębi), zęby jak białe paski |
-| Postacie rysowane na podstawie zdjęć | Kuba OK, Ola i Marek do poprawy → nowe portrety | ilustracja maskuje ruch siatki |
+| Postacie rysowane na podstawie zdjęć | Kuba OK, Ola i Marek do poprawy → nowe portrety | ilustracja maskuje ruch siatki, ale efekt nadal wymagał dużego dopracowania |
 
-Zasady wypracowane dla postaci ludzkich:
+**Decyzja (29.12.2026): zostają tylko roboty Erbi i Erka.** Postacie ludzkie (Ola, Marek, Kuba) usunięte razem
+z portretami i MediaPipe; kod jest w pierwszym commicie (`7659608`, folder `web/`).
 
-- **Patrzą na rozmówcę**: od startu prosto, bez zerkania w bok; ruchy głowy ledwie widoczne (przechył ≤ ±0,8°).
-- **Oczy się nie deformują**; mruganie to dorysowana powieka (kolor skóry z okolicy oka, cień przy fałdzie, linia
-  rzęs), pojedyncze, co 3,5–6,5 s; powieki nie zmieniają się z nastrojem.
-- **Usta**: otwarcie o połowę mniejsze niż w 2D, wnętrze ciepłe i ciemne, zęby ledwie zaznaczone pośrodku.
-- **Portret**: na wprost, usta zamknięte, oczy otwarte (nie zmrużone uśmiechem), przyjazny, nowoczesny wygląd;
-  jeden styl dla wszystkich. Najlepszy przepis: realistyczne zdjęcie (SDXL) → ilustracja (obraz na obraz, siła 0,78).
-  Generowanie wprost z opisu stylu gubiło płeć i dodawało przypadkowe elementy.
-- Portrety to wygenerowane twarze nieistniejących osób (brak kwestii zgody na wizerunek).
-
-Wydajność: 61 kl./s; zmiana avatara 90–300 ms (moduły i portrety wczytywane z wyprzedzeniem, bez migania
-zastępczego rysunku 2D).
+Wydajność: 61 kl./s; zmiana avatara bez migania zastępczego rysunku 2D.
 
 ## 9. Zasoby i licencje
 
 | Zasób | Licencja / źródło |
 |---|---|
 | three.js 0.187.0 | MIT |
-| MediaPipe Tasks Vision 1.3.0 + model punktów twarzy | Apache 2.0 |
-| Stable Diffusion XL base 1.0 (portrety) | CreativeML OpenRAIL++-M |
 | Whisper large-v3-turbo (MLX) | MIT |
 | Qwen3 8B | Apache 2.0 |
 | Głosy Pipera | do sprawdzenia per głos |
 
 ## 10. Otwarte kwestie i następne kroki
 
-1. Akceptacja nowych portretów Oli i Marka oraz wybór głosu Marka (`/glosy/`, warianty A–D).
-2. Nauka pełnej instrukcji (ok. 9–10 h) i pytania testowe obejmujące pełną instrukcję.
-3. Porównanie Qwen3 8B z Bielikiem na pytaniach testowych.
-4. Czas odpowiedzi: liczba stanowisk Ollamy (1 do rozmowy, 3 do nauki), ewentualnie mniejszy model.
-5. Wielojęzyczność: Whisper i Qwen3 obsługują wiele języków; potrzebne głosy TTS per język i instrukcja per język.
-6. Dodawanie postaci ze zdjęcia z poziomu aplikacji.
-7. Porządki: nic nie jest jeszcze w gicie; model SDXL zajmuje 13 GB (do usunięcia po akceptacji postaci);
-   `OLLAMA_NUM_PARALLEL=3` ustawione przez `launchctl setenv` znika po restarcie Maca.
+1. Nauka pełnej instrukcji (ok. 9–10 h) i pytania testowe obejmujące pełną instrukcję.
+2. Porównanie Qwen3 8B z Bielikiem na pytaniach testowych.
+3. Czas odpowiedzi: liczba stanowisk Ollamy (1 do rozmowy, 3 do nauki), ewentualnie mniejszy model.
+4. Wielojęzyczność: Whisper i Qwen3 obsługują wiele języków; potrzebne głosy TTS per język i instrukcja per język.
+5. Porządki: nic nie jest jeszcze w gicie; `OLLAMA_NUM_PARALLEL=3` ustawione przez `launchctl setenv` znika po restarcie Maca.

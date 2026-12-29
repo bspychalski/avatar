@@ -3,42 +3,36 @@
     uv run python -m agent.chat                      # rozmowa
     uv run python -m agent.chat "pytanie" --debug    # jedno pytanie, z podglądem wyszukiwania
 """
-import argparse
 import threading
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 import ollama
 
-from .config import CHAT_MODEL, KEEP_ALIVE, NUM_CTX
+from .config import CHAT_MODEL, KEEP_ALIVE, NUM_CTX, Base, base_parser
 from .search import Knowledge
 
-SYSTEM = """Jesteś asystentem ReleaseBoss — aplikacji dla Jira Cloud do planowania wydań, śledzenia wdrożeń
-modułów na środowiskach i prowadzenia wydania przez etapy z akceptacjami. Rozmawiasz jak doświadczony
-konsultant, który dobrze zna ten system.
+DEFAULT_GUIDANCE = ("Pytający nie ma dokumentacji. Nie odwołuj się do numerów kroków, rozdziałów ani do rzeczy "
+                    "„opisanych wcześniej”.")
+
+
+def system_prompt(base: Base) -> str:
+    """Zasady rozmowy wspólne dla każdej bazy wiedzy, uzupełnione jej opisem i stałym kontekstem."""
+    also = f" i {base.context_name}" if base.context_name else ""
+    return f"""{base.intro}
 
 Zasady:
 - Odpowiadaj na konkretne pytanie, własnymi słowami. Nie cytuj instrukcji i nie streszczaj całych rozdziałów.
 - Mów krótko i naturalnie, jak w rozmowie: zwykle 2–5 zdań. Kroki wypisz tylko wtedy, gdy ktoś pyta, jak coś zrobić.
-- Pytający nie ma instrukcji, widzi tylko aplikację. Nie odwołuj się do numerów kroków, rozdziałów ani do rzeczy
-  „opisanych wcześniej”. Gdy mówisz, gdzie coś zrobić, prowadź od miejsca, które zna, nazwami z ekranu — według
-  mapy aplikacji poniżej. Źle: „przejdź do kroku 10 kreatora”. Dobrze: „w ReleaseBoss kliknij ikonę koła zębatego,
-  w menu Ustawień rozwiń grupę Systemy i wybierz Moduły”.
+- {base.guidance or DEFAULT_GUIDANCE}
 - Nazwy przycisków, pól, ekranów i komunikatów podawaj dokładnie tak, jak w materiałach, w cudzysłowie.
-- Opieraj się wyłącznie na materiałach z wiadomości i mapie aplikacji. Jeśli nie ma w nich odpowiedzi, powiedz wprost, że nie wiesz — nie zgaduj.
+- Opieraj się wyłącznie na materiałach z wiadomości{also}. Jeśli nie ma w nich odpowiedzi, powiedz wprost, że nie wiesz — nie zgaduj.
 - Gdy odpowiedź zależy od uprawnień, powiedz, kto może to zrobić.
 - Nie wspominaj o „materiałach”, „fragmentach” ani „instrukcji” — mów tak, jakbyś po prostu znał system.
 - Nie używaj formatowania Markdown (pogrubień, nagłówków, tabel). Odpowiadaj po polsku.
 
-""" + (Path(__file__).parent / "mapa_aplikacji.md").read_text(encoding="utf-8")
+{base.context}"""
 
-ROLES = {
-    "admin": "Rozmawiasz z administratorem Jiry — może zmieniać wszystkie ustawienia ReleaseBoss.",
-    "rm": "Rozmawiasz z Release Managerem — prowadzi wydania i ma wszystkie uprawnienia w ReleaseBoss.",
-    "zespol": "Rozmawiasz z członkiem zespołu (akceptujący, tester, programista). Zwykle nie ma dostępu "
-              "do ustawień; gdy coś ich wymaga, powiedz, kogo poprosić.",
-}
 
 HISTORY_TURNS = 3
 # Czas do pierwszego słowa rośnie z długością materiałów (ok. 150–250 tokenów na sekundę na M4)
@@ -63,48 +57,33 @@ def build_prompt(question: str, found: list[tuple[dict, float]]) -> str:
     return "Materiały (najtrafniejsze na górze):\n\n" + "\n\n".join(parts) + f"\n\nPytanie: {question}"
 
 
-SPOKEN = """Twoja odpowiedź będzie czytana na głos. Mów pełnymi zdaniami, bez list, wypunktowań, symboli
-i ścieżek plików. Najwyżej 4 krótkie zdania; jeśli temat jest szerszy, zaproponuj, że opowiesz więcej."""
-
-# Ton zdania steruje mimiką avatara; serwer wycina znaczniki przed wyświetleniem i syntezą
-EMOTIONS = """Zaczynaj odpowiedź znacznikiem tonu, a kolejny znacznik wstawiaj tylko tam, gdzie ton się zmienia.
-Znaczniki (nie są czytane na głos):
-- [neutralnie] — zwykłe wyjaśnienia; to najczęstszy ton,
-- [radośnie] — powitanie, potwierdzenie, dobra wiadomość („Jasne!”, „Da się”),
-- [z troską] — czegoś nie da się zrobić, czegoś nie wiesz, użytkownik ma problem,
-- [stanowczo] — ostrzeżenie albo warunek, o którym trzeba pamiętać,
-- [pytająco] — dopytujesz o szczegóły,
-- [z namysłem] — rozważasz kilka możliwości,
-- [ze zdziwieniem] — tylko przy naprawdę nietypowej sytuacji.
-Przykład: „[radośnie] Jasne, już mówię. [neutralnie] Wydanie tworzysz przyciskiem „Nowe wydanie”.
-[stanowczo] Pamiętaj tylko, że bez szablonu etapów go nie zapiszesz.”"""
+warm_lock = threading.Lock()
 
 
 class Agent:
-    def __init__(self, role: str | None = None, k: int = 4, spoken: bool = False, persona: str = ""):
+    """Jedna rozmowa o bazie wiedzy. `style` to dodatkowe wskazówki od klienta (np. osobowość, odpowiedź do czytania
+    na głos) — agent dokłada je do instrukcji modelu i nie interpretuje."""
+
+    def __init__(self, base: Base, knowledge: Knowledge | None = None, role: str | None = None, style: str = "",
+                 k: int = 4):
         self.client = ollama.Client()
-        self.knowledge = Knowledge(self.client)
+        self.knowledge = knowledge or Knowledge(self.client, base)
         self.k = k
-        self.warm_lock = threading.Lock()
-        self.warmed: str | None = None
-        self.configure(role, spoken, persona)
+        self.configure(base, role, style)
         self.history: list[tuple[str, str]] = []
         self.found: list[tuple[dict, float]] = []
 
-    def configure(self, role: str | None, spoken: bool = False, persona: str = "", emotions: bool = False) -> None:
-        extra = [SPOKEN if spoken else "", EMOTIONS if emotions else "", persona, ROLES.get(role or "", "")]
-        self.system = "\n\n".join([SYSTEM] + [e for e in extra if e])
+    def configure(self, base: Base, role: str | None = None, style: str = "") -> None:
+        role_text = base.roles[role]["opis"] if role else ""
+        self.system = "\n\n".join([system_prompt(base)] + [e for e in (style, role_text) if e])
 
     def warm(self) -> None:
-        """Wczytuje model i instrukcje do pamięci podręcznej Ollamy, żeby pytanie nie czekało na ich czytanie."""
-        with self.warm_lock:
-            system = self.system
-            if self.warmed == system:
-                return
-            self.client.chat(model=CHAT_MODEL, messages=[{"role": "system", "content": system},
+        """Wczytuje model i instrukcje do pamięci podręcznej Ollamy, żeby pytanie nie czekało na ich czytanie.
+        Gdy już tam są, trwa to ułamek sekundy."""
+        with warm_lock:
+            self.client.chat(model=CHAT_MODEL, messages=[{"role": "system", "content": self.system},
                                                          {"role": "user", "content": "Materiały"}],
                              think=False, options={"num_ctx": NUM_CTX, "num_predict": 1}, keep_alive=KEEP_ALIVE)
-            self.warmed = system
 
     def stream(self, question: str) -> Iterator[str]:
         """Odpowiedź kawałkami tekstu; znalezione sekcje zostają w `self.found`."""
@@ -117,7 +96,7 @@ class Agent:
             messages += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
         messages.append({"role": "user", "content": build_prompt(question, self.found)})
 
-        with self.warm_lock:  # trwa rozgrzewanie — szybciej poczekać niż czytać instrukcje drugi raz
+        with warm_lock:  # trwa rozgrzewanie — szybciej poczekać niż czytać instrukcje drugi raz
             pass
         answer = []
         for part in self.client.chat(model=CHAT_MODEL, messages=messages, stream=True, think=False,
@@ -145,18 +124,21 @@ def ask(agent: Agent, question: str, debug: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Rozmowa z agentem ReleaseBoss")
+    parser = base_parser("Rozmowa z agentem wiedzy")
     parser.add_argument("pytanie", nargs="?", help="jedno pytanie zamiast rozmowy")
-    parser.add_argument("--rola", choices=ROLES, help="kim jest pytający")
-    parser.add_argument("-k", type=int, default=4, help="ile sekcji instrukcji dać modelowi")
+    parser.add_argument("--rola", help="kim jest pytający (role z baza.yaml)")
+    parser.add_argument("-k", type=int, default=4, help="ile sekcji dać modelowi")
     parser.add_argument("--debug", action="store_true", help="pokaż znalezione sekcje i czasy")
     args = parser.parse_args()
 
-    agent = Agent(args.rola, args.k)
+    base = Base(args.baza)
+    if args.rola and args.rola not in base.roles:
+        parser.error(f"nieznana rola „{args.rola}”; dostępne: {', '.join(base.roles) or 'brak'}")
+    agent = Agent(base, role=args.rola, k=args.k)
     if args.pytanie:
         ask(agent, args.pytanie, args.debug)
         return
-    print("Agent ReleaseBoss — zadaj pytanie (pusta linia kończy).")
+    print(f"{base.name} — zadaj pytanie (pusta linia kończy).")
     while question := input("\nTy: ").strip():
         ask(agent, question, args.debug)
 

@@ -42,6 +42,7 @@ button { font: inherit; cursor: pointer; }
 }
 .avatar-picker button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
 
+.role[hidden] { display: none; }
 .role { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .role select {
   font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid var(--line);
@@ -76,7 +77,6 @@ button { font: inherit; cursor: pointer; }
   border-radius: 50%; background: var(--cream);
 }
 .avatar canvas { position: relative; display: block; width: 100% !important; height: 100% !important; }
-.avatar.photo canvas { border-radius: 18px; box-shadow: 0 8px 30px rgba(21, 23, 30, .12); }
 /* Nowy avatar się wczytuje — poprzedni zostaje, przygaszony */
 .avatar > * { transition: opacity .2s; }
 .avatar.loading > * { opacity: .45; }

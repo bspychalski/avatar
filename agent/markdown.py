@@ -1,4 +1,4 @@
-"""Wczytanie rozdziału instrukcji ReleaseBoss i podział na sekcje."""
+"""Wczytanie pliku Markdown i podział na sekcje."""
 import hashlib
 import re
 from pathlib import Path

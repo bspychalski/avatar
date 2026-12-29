@@ -1,4 +1,4 @@
-// Rozmowa z avatarem: mikrofon → serwer (Whisper → agent → Piper) → kolejka zdań do odtworzenia.
+// Rozmowa z avatarem: mikrofon → serwer (Whisper → agent wiedzy → Piper) → kolejka zdań do odtworzenia.
 import { Avatar, PRESETS } from "./avatar.js";
 
 const $ = (s) => document.querySelector(s);
@@ -72,6 +72,9 @@ function handle(msg) {
     case "state":
       if (!playing) setStatus(msg.state);
       break;
+    case "roles":
+      setRoles(msg.roles);
+      break;
     case "transcript":
       if (msg.text) {
         addMessage("user", msg.text);
@@ -109,6 +112,14 @@ function handle(msg) {
       avatar.react("concerned");
       break;
   }
+}
+
+// Role pytającego zależą od bazy wiedzy, więc podaje je agent
+function setRoles(roles) {
+  const select = $("#role");
+  select.replaceChildren(new Option("—", ""), ...roles.map((r) => new Option(r.name, r.id)));
+  select.value = config.role;
+  $("#role-picker").hidden = !roles.length;
 }
 
 // ---------- Odtwarzanie odpowiedzi ----------

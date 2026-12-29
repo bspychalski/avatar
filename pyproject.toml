@@ -1,14 +1,28 @@
 [project]
 name = "rb-agent"
 version = "0.1.0"
-description = "Lokalny agent ReleaseBoss: nauka z instrukcji i rozmowa z użytkownikiem"
+description = "Lokalny agent wiedzy (nauka z tekstów, odpowiedzi) i avatar, który nim mówi"
 requires-python = ">=3.12,<3.15"
-dependencies = [
+dependencies = []
+
+# Dwie niezależne usługi. Sama jedna: uv run --only-group agent python -m agent.server
+[dependency-groups]
+agent = [
     "fastapi>=0.169.1",
-    "mlx-whisper>=0.4.3",
     "numpy>=2.0",
     "ollama>=0.5",
+    "pyyaml>=6.0",
+    "uvicorn[standard]>=0.58.0",
+]
+avatar = [
+    "fastapi>=0.169.1",
+    "httpx>=0.27",
+    "mlx-whisper>=0.4.3",
+    "numpy>=2.0",
     "piper-tts>=1.9.2",
     "pyyaml>=6.0",
     "uvicorn[standard]>=0.58.0",
 ]
+
+[tool.uv]
+default-groups = ["agent", "avatar"]
