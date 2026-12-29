@@ -1,0 +1,14 @@
+[project]
+name = "rb-agent"
+version = "0.1.0"
+description = "Lokalny agent ReleaseBoss: nauka z instrukcji i rozmowa z użytkownikiem"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "fastapi>=0.169.1",
+    "mlx-whisper>=0.4.3",
+    "numpy>=2.0",
+    "ollama>=0.5",
+    "piper-tts>=1.9.2",
+    "pyyaml>=6.0",
+    "uvicorn[standard]>=0.58.0",
+]

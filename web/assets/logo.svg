@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120" viewBox="0 0 400 120" fill="none">
+  <!-- ReleaseBoss - logo poziome: znak (trzy ścieżki zbiegające się w jedno wydanie) + wordmark -->
+  <g transform="translate(12, 12) scale(0.1875)">
+    <rect width="512" height="512" rx="100" fill="#F5F4EF"/>
+    <g stroke="#15171E" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M112 136 C178 136 205 184 262 256"/>
+      <path d="M112 376 C178 376 205 328 262 256"/>
+      <path d="M112 256 H262"/>
+    </g>
+    <path d="M288 256 H399" stroke="#FF6B35" stroke-width="56" stroke-linecap="round"/>
+  </g>
+  <text x="124" y="60" font-family="Verdana, Tahoma, Arial, sans-serif" font-size="28" font-weight="700" fill="#15171E" letter-spacing="0.5">ReleaseBoss</text>
+  <text x="126" y="82" font-family="Verdana, Tahoma, Arial, sans-serif" font-size="12" font-weight="600" fill="#FF6B35" letter-spacing="5">FOR JIRA</text>
+</svg>

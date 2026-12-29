@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asystent ReleaseBoss</title>
+  <link rel="icon" href="assets/logo-icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <img class="brand" src="assets/logo.svg" alt="ReleaseBoss for Jira">
+    <div class="settings">
+      <div class="avatar-picker" role="radiogroup" aria-label="Avatar">
+        <button type="button" role="radio" data-avatar="erbi" aria-checked="true">Erbi</button>
+        <button type="button" role="radio" data-avatar="erka" aria-checked="false">Erka</button>
+        <button type="button" role="radio" data-avatar="ola" aria-checked="false">Ola</button>
+        <button type="button" role="radio" data-avatar="marek" aria-checked="false">Marek</button>
+        <button type="button" role="radio" data-avatar="kuba" aria-checked="false">Kuba</button>
+      </div>
+      <label class="role">
+        <span>Kim jesteś</span>
+        <select id="role">
+          <option value="">—</option>
+          <option value="admin">Administrator Jiry</option>
+          <option value="rm">Release Manager</option>
+          <option value="zespol">Członek zespołu</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="Avatar">
+      <div class="status" id="status" data-state="offline">Łączenie…</div>
+      <div class="avatar" id="avatar"></div>
+      <p class="subtitle" id="subtitle" aria-live="polite"></p>
+      <div class="controls">
+        <button type="button" class="mic" id="mic" aria-label="Mów (albo przytrzymaj spację)">
+          <span class="mic-ring" id="mic-ring"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+        </button>
+        <form class="ask" id="ask">
+          <input id="question" autocomplete="off" placeholder="…albo napisz pytanie">
+          <button type="submit">Wyślij</button>
+        </form>
+      </div>
+      <p class="hint">Kliknij mikrofon albo przytrzymaj <kbd>spację</kbd>, żeby mówić. Mówienie w trakcie odpowiedzi ją przerywa.</p>
+    </section>
+
+    <aside class="transcript" aria-label="Rozmowa">
+      <h2>Rozmowa</h2>
+      <div class="log" id="log"></div>
+    </aside>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="card">
+      <img src="assets/logo-icon.svg" alt="" width="72" height="72">
+      <h1>Asystent ReleaseBoss</h1>
+      <p>Zadawaj pytania o wydania, wdrożenia i ustawienia — głosem albo tekstem. Wszystko działa lokalnie na tym komputerze.</p>
+      <button type="button" id="start">Rozpocznij rozmowę</button>
+    </div>
+  </div>
+
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
